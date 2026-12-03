@@ -77,6 +77,68 @@ def test_device_lifecycle_and_events(
     assert str(published_events[0].device_id) == device["device_id"]
 
 
+def test_list_devices_filters_sorts_and_paginates(client: TestClient) -> None:
+    devices = [
+        {
+            "name": "Cisco Router",
+            "device_type": "router",
+            "ip_address": "192.168.1.11",
+            "status": "online",
+        },
+        {
+            "name": "Branch Router",
+            "device_type": "router",
+            "ip_address": "192.168.1.12",
+            "status": "offline",
+        },
+        {
+            "name": "Cisco Switch",
+            "device_type": "switch",
+            "ip_address": "192.168.1.13",
+            "status": "offline",
+        },
+    ]
+    for device in devices:
+        assert client.post("/devices", json=device).status_code == 201
+
+    all_devices = client.get("/devices").json()
+    assert [device["device_id"] for device in all_devices] == sorted(
+        device["device_id"] for device in all_devices
+    )
+    assert {
+        device["name"] for device in client.get("/devices?status=offline").json()
+    } == {"Branch Router", "Cisco Switch"}
+    assert {
+        device["name"]
+        for device in client.get("/devices?device_type=router").json()
+    } == {"Cisco Router", "Branch Router"}
+    assert {
+        device["name"] for device in client.get("/devices?search=Cisco").json()
+    } == {"Cisco Router", "Cisco Switch"}
+    assert client.get("/devices?limit=1&offset=1").json() == all_devices[1:2]
+
+
+def test_list_devices_pagination_defaults_and_validates(client: TestClient) -> None:
+    for index in range(21):
+        response = client.post(
+            "/devices",
+            json={
+                "name": f"Device {index:02}",
+                "device_type": "server",
+                "ip_address": f"10.0.0.{index + 1}",
+            },
+        )
+        assert response.status_code == 201
+
+    all_devices = client.get("/devices").json()
+    assert len(all_devices) == 21
+    assert len(client.get("/devices?offset=0").json()) == 20
+    assert client.get("/devices?limit=5&offset=5").json() == all_devices[5:10]
+
+    for query in ("limit=0", "limit=101", "offset=-1"):
+        assert client.get(f"/devices?{query}").status_code == 422
+
+
 def test_registration_and_missing_device_emit_structured_events(
     client: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:

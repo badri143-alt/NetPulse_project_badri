@@ -13,6 +13,36 @@ python -m uvicorn app.main:app --reload
 
 API documentation is available at `http://127.0.0.1:8000/docs`.
 
+## Device Inventory and Demo Data
+
+`GET /devices` returns all devices by default. It accepts optional `status`,
+`device_type`, `search` (case-insensitive name match), `limit` (1-100), and
+`offset` query parameters. If an offset is supplied without a limit, the
+endpoint returns up to 20 records from that offset.
+
+To add the Hands-on 5 sample devices without duplicating matching names or IP
+addresses, run this from the project root:
+
+```bash
+python scripts/seed_devices.py
+```
+
+The script reports inserted and skipped record counts and keeps existing
+records unchanged.
+
+Run the dashboard in a separate terminal while FastAPI is running:
+
+```bash
+cd frontend
+npm install
+npm run build
+npm run dev
+```
+
+The Vite development proxy forwards `/devices` to `http://127.0.0.1:8000` by
+default. Set `NETPULSE_API_TARGET` before `npm run dev` if FastAPI uses another
+local port.
+
 ## Request IDs and Logs
 
 Each HTTP response includes `X-Request-ID`. A caller may provide a 1-64 character value containing only letters, numbers, underscores, or hyphens; otherwise NetPulse generates a UUID hex value. `request_id` correlates events from one HTTP request. `device_id` identifies a persisted device and may appear in multiple requests.

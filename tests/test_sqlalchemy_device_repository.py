@@ -7,13 +7,14 @@ from sqlalchemy.orm import Session
 
 from app.db.database import Base
 from app.db.models import AlertRow, DeviceRow
-from app.models import AlertResponse, DeviceResponse
+from app.models import AlertResponse, DeviceCreate, DeviceResponse
 from app.repositories.sqlalchemy_device_repository import SQLAlchemyDeviceRepository
 from app.services.device_service import (
     DeviceAlreadyExistsError,
     DeviceNotFoundError,
     DeviceService,
 )
+from scripts.seed_devices import seed_devices
 
 
 @pytest.fixture
@@ -124,3 +125,25 @@ def test_changes_persist_across_separate_sessions(repository_session) -> None:
     assert persisted_device is not None
     assert persisted_device.status == "offline"
     assert persisted_alerts == [alert]
+
+
+def test_seed_devices_is_repeatable_and_preserves_existing_records(
+    repository_session,
+) -> None:
+    repository, session = repository_session
+    existing = DeviceCreate(
+        name="Existing device",
+        device_type="server",
+        ip_address="10.0.0.200",
+    )
+    DeviceService(repository).register(existing)
+    session.flush()
+
+    assert seed_devices(session) == (15, 0)
+    session.flush()
+    assert seed_devices(session) == (0, 15)
+    session.flush()
+
+    rows = session.scalars(select(DeviceRow)).all()
+    assert len(rows) == 16
+    assert any(row.name == "Existing device" for row in rows)

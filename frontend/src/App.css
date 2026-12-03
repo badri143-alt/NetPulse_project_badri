@@ -1,0 +1,274 @@
+.dashboard {
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  padding: 48px 40px 64px;
+}
+
+.dashboard-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 36px;
+}
+
+.brand-mark {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 14px;
+  background: #e8efff;
+  color: #2857a4;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.dashboard-header h1 {
+  margin: 0;
+  color: #17243b;
+  font-size: 25px;
+  font-weight: 750;
+  letter-spacing: -0.7px;
+  line-height: 1.2;
+}
+
+.dashboard-header p {
+  margin: 5px 0 0;
+  color: #7b879a;
+  font-size: 13px;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 26px;
+}
+
+.summary-card,
+.inventory-panel {
+  border: 1px solid #e8ebf1;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgb(34 49 76 / 4%);
+}
+
+.summary-card {
+  min-height: 122px;
+  padding: 22px 24px;
+}
+
+.summary-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.summary-label h2 {
+  margin: 0;
+  color: #758096;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.summary-dot,
+.status-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+}
+
+.total-card .summary-dot {
+  background: #4b7ed2;
+}
+
+.online-card .summary-dot,
+.online .status-dot {
+  background: #2f9b72;
+}
+
+.offline-card .summary-dot,
+.offline .status-dot {
+  background: #d65b69;
+}
+
+.summary-value {
+  margin: 12px 0 0;
+  color: #19253b;
+  font-size: 32px;
+  font-weight: 750;
+  letter-spacing: -1px;
+  line-height: 1;
+}
+
+.inventory-panel {
+  overflow: hidden;
+}
+
+.inventory-heading {
+  display: flex;
+  min-height: 78px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 24px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.eyebrow {
+  margin: 0 0 5px;
+  color: #98a2b3;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+}
+
+.inventory-heading h2 {
+  margin: 0;
+  color: #1c2940;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.device-count {
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: #f0f3f8;
+  color: #667187;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+th,
+td {
+  padding: 15px 20px;
+  border-bottom: 1px solid #edf0f4;
+  vertical-align: middle;
+}
+
+th {
+  background: #fbfcfe;
+  color: #8994a5;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.55px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+td {
+  color: #637087;
+  font-size: 12px;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.device-id,
+.ip-address {
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.device-name {
+  color: #27344a;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.type-badge {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: #f1f4f8;
+  color: #637087;
+  font-size: 10px;
+  text-transform: capitalize;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+}
+
+.status-badge.online {
+  color: #3a846a;
+}
+
+.status-badge.offline {
+  color: #bd5965;
+}
+
+.state-message {
+  margin: 0;
+  padding: 28px 24px;
+  color: #69758a;
+  font-size: 14px;
+}
+
+.error-message {
+  color: #a63e4b;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 720px) {
+  .dashboard {
+    padding: 28px 18px 40px;
+  }
+
+  .summary-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .summary-card {
+    min-height: 0;
+    padding: 18px 20px;
+  }
+
+  .summary-value {
+    font-size: 28px;
+  }
+
+  .inventory-heading {
+    padding: 16px 18px;
+  }
+
+  th,
+  td {
+    padding: 13px 15px;
+  }
+}
