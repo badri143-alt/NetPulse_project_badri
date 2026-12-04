@@ -115,6 +115,12 @@ def test_list_devices_filters_sorts_and_paginates(client: TestClient) -> None:
     assert {
         device["name"] for device in client.get("/devices?search=Cisco").json()
     } == {"Cisco Router", "Cisco Switch"}
+    combined = client.get(
+        "/devices",
+        params={"search": "cisco", "status": "online", "device_type": "router"},
+    )
+    assert [device["name"] for device in combined.json()] == ["Cisco Router"]
+    assert client.get("/devices?search=NoSuchDevice").json() == []
     assert client.get("/devices?limit=1&offset=1").json() == all_devices[1:2]
 
 

@@ -43,6 +43,13 @@ The Vite development proxy forwards `/devices` to `http://127.0.0.1:8000` by
 default. Set `NETPULSE_API_TARGET` before `npm run dev` if FastAPI uses another
 local port.
 
+The dashboard supports registering devices and combining name search, status,
+and device-type filters. Summary cards always show the complete inventory.
+Registration requires a name (1-100 characters), `router`, `switch`, or
+`server`, and a valid IPv4 address. The API generates the device ID and defaults
+the status to `online`. Existing duplicate handling checks device IDs; it does
+not reject repeated names or IP addresses.
+
 ## Request IDs and Logs
 
 Each HTTP response includes `X-Request-ID`. A caller may provide a 1-64 character value containing only letters, numbers, underscores, or hyphens; otherwise NetPulse generates a UUID hex value. `request_id` correlates events from one HTTP request. `device_id` identifies a persisted device and may appear in multiple requests.

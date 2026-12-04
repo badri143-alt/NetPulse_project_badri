@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import './App.css'
 
 type DeviceStatus = 'online' | 'offline'
@@ -10,6 +10,18 @@ interface Device {
   device_type: DeviceType
   ip_address: string
   status: DeviceStatus
+}
+
+interface DeviceSummary {
+  total_devices: number
+  online_count: number
+  offline_count: number
+}
+
+interface DeviceInput {
+  name: string
+  device_type: DeviceType
+  ip_address: string
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -29,22 +41,72 @@ function isDevice(value: unknown): value is Device {
   )
 }
 
+async function apiRequest(path: string, options?: RequestInit): Promise<unknown> {
+  const response = await fetch(path, options)
+  if (!response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error(
+      response.ok
+        ? 'The device API returned an invalid response.'
+        : `The device API returned HTTP ${response.status}.`,
+    )
+  }
+  const payload: unknown = await response.json()
+  if (!response.ok) {
+    let message = `The device API returned HTTP ${response.status}.`
+    if (isRecord(payload) && typeof payload.detail === 'string') {
+      message = payload.detail
+    } else if (isRecord(payload) && Array.isArray(payload.detail)) {
+      const details = payload.detail
+        .filter(isRecord)
+        .map((item) => typeof item.msg === 'string' ? item.msg : '')
+        .filter(Boolean)
+      if (details.length) message = details.join('; ')
+    }
+    throw new Error(message)
+  }
+  return payload
+}
+
+function isValidIPv4(value: string): boolean {
+  const parts = value.split('.')
+  return parts.length === 4 && parts.every(
+    (part) => /^(0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255,
+  )
+}
+
 function App() {
   const [devices, setDevices] = useState<Device[]>([])
+  const [summary, setSummary] = useState<DeviceSummary | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [summaryError, setSummaryError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('')
+  const [deviceType, setDeviceType] = useState('')
+  const [refresh, setRefresh] = useState(0)
+  const [showForm, setShowForm] = useState(false)
+  const [name, setName] = useState('')
+  const [formType, setFormType] = useState<DeviceType>('router')
+  const [ipAddress, setIpAddress] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
 
     async function loadDevices() {
+      setIsLoading(true)
+      setError(null)
       try {
-        const response = await fetch('/devices', { signal: controller.signal })
-        if (!response.ok) {
-          throw new Error(`The device API returned HTTP ${response.status}.`)
-        }
-
-        const payload: unknown = await response.json()
+        const params = new URLSearchParams()
+        if (search.trim()) params.set('search', search.trim())
+        if (status) params.set('status', status)
+        if (deviceType) params.set('device_type', deviceType)
+        const query = params.toString()
+        const payload = await apiRequest(`/devices${query ? `?${query}` : ''}`, {
+          signal: controller.signal,
+        })
         if (!Array.isArray(payload)) {
           throw new Error('The device API returned an invalid response.')
         }
@@ -57,7 +119,7 @@ function App() {
           records.push(item)
         }
 
-        setDevices(records)
+        if (!controller.signal.aborted) setDevices(records)
       } catch (loadError) {
         if (controller.signal.aborted) return
         setError(
@@ -72,10 +134,79 @@ function App() {
 
     void loadDevices()
     return () => controller.abort()
-  }, [])
+  }, [search, status, deviceType, refresh])
 
-  const onlineCount = devices.filter((device) => device.status === 'online').length
-  const offlineCount = devices.filter((device) => device.status === 'offline').length
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadSummary() {
+      setSummaryError(null)
+      try {
+        const payload = await apiRequest('/devices/summary', { signal: controller.signal })
+        if (
+          !isRecord(payload) ||
+          typeof payload.total_devices !== 'number' ||
+          typeof payload.online_count !== 'number' ||
+          typeof payload.offline_count !== 'number'
+        ) {
+          throw new Error('The device API returned an invalid summary.')
+        }
+        if (!controller.signal.aborted) {
+          setSummary({
+            total_devices: payload.total_devices,
+            online_count: payload.online_count,
+            offline_count: payload.offline_count,
+          })
+        }
+      } catch (loadError) {
+        if (controller.signal.aborted) return
+        setSummary(null)
+        setSummaryError(loadError instanceof Error ? loadError.message : 'Unable to load the device summary.')
+      }
+    }
+
+    void loadSummary()
+    return () => controller.abort()
+  }, [refresh])
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setFormError(null)
+    const trimmedName = name.trim()
+    const trimmedIp = ipAddress.trim()
+    if (!trimmedName || trimmedName.length > 100) {
+      setFormError('Enter a device name of 1 to 100 characters.')
+      return
+    }
+    if (!isValidIPv4(trimmedIp)) {
+      setFormError('Enter a valid IPv4 address.')
+      return
+    }
+    const input: DeviceInput = {
+      name: trimmedName,
+      device_type: formType,
+      ip_address: trimmedIp,
+    }
+    setSubmitting(true)
+    try {
+      const payload = await apiRequest('/devices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      })
+      if (!isDevice(payload)) throw new Error('The device API returned an invalid device record. Refresh the inventory before retrying.')
+      setName('')
+      setFormType('router')
+      setIpAddress('')
+      setShowForm(false)
+      setSuccess(`${payload.name} was registered successfully.`)
+      setRefresh((value) => value + 1)
+    } catch (submitError) {
+      setFormError(submitError instanceof Error ? submitError.message : 'Unable to register the device.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   return (
     <main className="dashboard">
@@ -87,7 +218,47 @@ function App() {
           <h1>NetPulse</h1>
           <p>Network Monitoring Dashboard</p>
         </div>
+        <button className="primary-button add-button" type="button" onClick={() => {
+          setName('')
+          setFormType('router')
+          setIpAddress('')
+          setFormError(null)
+          setSuccess(null)
+          setShowForm(true)
+        }} disabled={showForm}>
+          + Add Device
+        </button>
       </header>
+
+      {showForm && (
+        <section className="registration-panel" aria-labelledby="registration-title">
+          <h2 id="registration-title">Add Device</h2>
+          <form onSubmit={handleSubmit}>
+            <div className="form-fields">
+              <label>Device name
+                <input value={name} onChange={(event) => setName(event.target.value)} maxLength={100} required autoFocus />
+              </label>
+              <label>Device type
+                <select value={formType} onChange={(event) => setFormType(event.target.value as DeviceType)}>
+                  <option value="router">Router</option>
+                  <option value="switch">Switch</option>
+                  <option value="server">Server</option>
+                </select>
+              </label>
+              <label>IP address
+                <input value={ipAddress} onChange={(event) => setIpAddress(event.target.value)} placeholder="192.168.1.1" required />
+              </label>
+            </div>
+            {formError && <p className="form-message error-message" role="alert">{formError}</p>}
+            <div className="form-actions">
+              <button className="primary-button" type="submit" disabled={submitting}>{submitting ? 'Adding…' : 'Add Device'}</button>
+              <button className="secondary-button" type="button" disabled={submitting} onClick={() => setShowForm(false)}>Cancel</button>
+            </div>
+          </form>
+        </section>
+      )}
+      {success && <p className="feedback-message" role="status">{success}</p>}
+      {summaryError && <p className="feedback-message error-message" role="alert">Summary: {summaryError}</p>}
 
       <section className="summary-grid" aria-label="Device summary">
         <article className="summary-card total-card">
@@ -95,21 +266,21 @@ function App() {
             <h2>Total Devices</h2>
             <span className="summary-dot" aria-hidden="true" />
           </div>
-          <p className="summary-value">{devices.length}</p>
+          <p className="summary-value">{summary?.total_devices ?? '—'}</p>
         </article>
         <article className="summary-card online-card">
           <div className="summary-label">
             <h2>Online Devices</h2>
             <span className="summary-dot" aria-hidden="true" />
           </div>
-          <p className="summary-value">{onlineCount}</p>
+          <p className="summary-value">{summary?.online_count ?? '—'}</p>
         </article>
         <article className="summary-card offline-card">
           <div className="summary-label">
             <h2>Offline Devices</h2>
             <span className="summary-dot" aria-hidden="true" />
           </div>
-          <p className="summary-value">{offlineCount}</p>
+          <p className="summary-value">{summary?.offline_count ?? '—'}</p>
         </article>
       </section>
 
@@ -126,6 +297,32 @@ function App() {
           )}
         </div>
 
+        <div className="filters">
+          <label>Search
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by device name" />
+          </label>
+          <label>Status
+            <select value={status} onChange={(event) => setStatus(event.target.value)}>
+              <option value="">All</option>
+              <option value="online">Online</option>
+              <option value="offline">Offline</option>
+            </select>
+          </label>
+          <label>Device Type
+            <select value={deviceType} onChange={(event) => setDeviceType(event.target.value)}>
+              <option value="">All</option>
+              <option value="router">Router</option>
+              <option value="switch">Switch</option>
+              <option value="server">Server</option>
+            </select>
+          </label>
+          <button className="secondary-button" type="button" onClick={() => {
+            setSearch('')
+            setStatus('')
+            setDeviceType('')
+          }}>Clear Filters</button>
+        </div>
+
         {isLoading ? (
           <p className="state-message" role="status">
             Loading devices…
@@ -136,7 +333,7 @@ function App() {
           </p>
         ) : devices.length === 0 ? (
           <p className="state-message" role="status">
-            No devices found.
+            {search.trim() || status || deviceType ? 'No devices match the selected filters.' : 'No devices found.'}
           </p>
         ) : (
           <div className="table-scroll">
