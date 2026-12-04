@@ -24,8 +24,27 @@ interface DeviceInput {
   ip_address: string
 }
 
+interface Analytics {
+  total_alerts: number
+  by_type: { device_type: DeviceType; online: number; offline: number }[]
+  repeated_alert_devices: { device_id: string; name: string; alert_count: number }[]
+  latest_alerts: { id: number; device_id: string; name: string; message: string; timestamp: string }[]
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
+}
+
+function isAnalytics(value: unknown): value is Analytics {
+  return isRecord(value) && typeof value.total_alerts === 'number' &&
+    Array.isArray(value.by_type) && value.by_type.every((item: unknown) =>
+      isRecord(item) && (item.device_type === 'router' || item.device_type === 'switch' || item.device_type === 'server') &&
+      typeof item.online === 'number' && typeof item.offline === 'number') &&
+    Array.isArray(value.repeated_alert_devices) && value.repeated_alert_devices.every((item: unknown) =>
+      isRecord(item) && typeof item.device_id === 'string' && typeof item.name === 'string' && typeof item.alert_count === 'number') &&
+    Array.isArray(value.latest_alerts) && value.latest_alerts.every((item: unknown) =>
+      isRecord(item) && typeof item.id === 'number' && typeof item.device_id === 'string' &&
+      typeof item.name === 'string' && typeof item.message === 'string' && typeof item.timestamp === 'string')
 }
 
 function isDevice(value: unknown): value is Device {
@@ -91,6 +110,30 @@ function App() {
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
+  const [analytics, setAnalytics] = useState<Analytics | null>(null)
+  const [analyticsLoading, setAnalyticsLoading] = useState(true)
+  const [analyticsError, setAnalyticsError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    async function loadAnalytics() {
+      setAnalyticsLoading(true)
+      setAnalyticsError(null)
+      try {
+        const payload = await apiRequest('/analytics/devices', { signal: controller.signal })
+        if (!isAnalytics(payload)) throw new Error('The analytics API returned an invalid response.')
+        if (!controller.signal.aborted) setAnalytics(payload)
+      } catch (loadError) {
+        if (controller.signal.aborted) return
+        setAnalytics(null)
+        setAnalyticsError(loadError instanceof Error ? loadError.message : 'Unable to load analytics.')
+      } finally {
+        if (!controller.signal.aborted) setAnalyticsLoading(false)
+      }
+    }
+    void loadAnalytics()
+    return () => controller.abort()
+  }, [refresh])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -282,6 +325,45 @@ function App() {
           </div>
           <p className="summary-value">{summary?.offline_count ?? '—'}</p>
         </article>
+      </section>
+
+      <section className="analytics-panel" aria-labelledby="analytics-title">
+        <div className="inventory-heading">
+          <div><p className="eyebrow">Insights</p><h2 id="analytics-title">Device Analytics</h2></div>
+        </div>
+        {analyticsLoading ? <p className="state-message" role="status">Loading analytics…</p>
+          : analyticsError ? <p className="state-message error-message" role="alert">{analyticsError}</p>
+          : analytics && <div className="analytics-content">
+            <div className="analytics-stats">
+              <p><strong>{analytics.total_alerts}</strong> Total alerts</p>
+              <p><strong>{analytics.repeated_alert_devices.length}</strong> Devices with repeated alerts</p>
+            </div>
+            <h3>Devices by type and status</h3>
+            {analytics.by_type.length === 0 ? <p>No devices to display.</p> : analytics.by_type.map((group) => {
+              const total = group.online + group.offline
+              return <div className="analytics-row" key={group.device_type}>
+                <span className="analytics-type">{group.device_type}</span>
+                <div className="analytics-bar" role="img" aria-label={`${group.online} online, ${group.offline} offline`}>
+                  <span className="bar-online" style={{ width: `${total ? group.online / total * 100 : 0}%` }} />
+                  <span className="bar-offline" style={{ width: `${total ? group.offline / total * 100 : 0}%` }} />
+                </div>
+                <span>{group.online} online / {group.offline} offline</span>
+              </div>
+            })}
+            <h3>Repeated alerts</h3>
+            {analytics.repeated_alert_devices.length === 0 ? <p>No devices with repeated alerts.</p> :
+              <div className="table-scroll"><table><thead><tr><th>Device</th><th>Alerts</th></tr></thead>
+                <tbody>{analytics.repeated_alert_devices.map((device) =>
+                  <tr key={device.device_id}><td>{device.name}</td><td>{device.alert_count}</td></tr>)}</tbody>
+              </table></div>}
+            <h3>Latest alert per device</h3>
+            {analytics.latest_alerts.length === 0 ? <p>No alerts yet.</p> :
+              <div className="alert-grid">{analytics.latest_alerts.map((alert) =>
+                <article className="alert-card" key={alert.id}>
+                  <strong>{alert.name}</strong><p>{alert.message}</p>
+                  <time dateTime={alert.timestamp}>{new Date(alert.timestamp).toLocaleString()}</time>
+                </article>)}</div>}
+          </div>}
       </section>
 
       <section className="inventory-panel" aria-labelledby="inventory-title">

@@ -142,12 +142,47 @@ button:disabled {
 }
 
 .summary-card,
-.inventory-panel {
+.inventory-panel,
+.analytics-panel {
   border: 1px solid #e8ebf1;
   border-radius: 14px;
   background: #fff;
   box-shadow: 0 5px 18px rgb(34 49 76 / 4%);
 }
+
+.analytics-panel {
+  margin-bottom: 26px;
+}
+
+.analytics-content {
+  padding: 20px 24px;
+  color: #637087;
+  font-size: 13px;
+}
+
+.analytics-content h3 {
+  margin: 24px 0 12px;
+  color: #27344a;
+  font-size: 14px;
+}
+
+.analytics-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+}
+
+.analytics-stats p { margin: 0; }
+.analytics-stats strong { color: #19253b; font-size: 24px; }
+.analytics-row { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+.analytics-type { width: 60px; text-transform: capitalize; }
+.analytics-bar { display: flex; flex: 1; height: 12px; overflow: hidden; border-radius: 6px; background: #edf0f4; }
+.bar-online { background: #2f9b72; }
+.bar-offline { background: #d65b69; }
+.alert-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.alert-card { padding: 14px; border: 1px solid #e8ebf1; border-radius: 8px; overflow-wrap: anywhere; }
+.alert-card p { margin: 8px 0; }
+.alert-card time { font-size: 11px; }
 
 .summary-card {
   min-height: 122px;

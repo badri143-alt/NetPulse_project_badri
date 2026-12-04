@@ -39,7 +39,7 @@ npm run build
 npm run dev
 ```
 
-The Vite development proxy forwards `/devices` to `http://127.0.0.1:8000` by
+The Vite development proxy forwards `/devices` and `/analytics` to `http://127.0.0.1:8000` by
 default. Set `NETPULSE_API_TARGET` before `npm run dev` if FastAPI uses another
 local port.
 
@@ -49,6 +49,37 @@ Registration requires a name (1-100 characters), `router`, `switch`, or
 `server`, and a valid IPv4 address. The API generates the device ID and defaults
 the status to `online`. Existing duplicate handling checks device IDs; it does
 not reject repeated names or IP addresses.
+
+## Device Analytics
+
+`GET /analytics/devices` returns overall device and status counts, counts by
+device type and status, total alerts, alert counts for every device (including
+zero), devices with more than one alert, and the latest alert per device. The
+latest alert is selected by timestamp, then alert ID for ties. The total
+includes orphan alerts whose device has been deleted; per-device lists and
+latest alerts include only devices that still exist. The dashboard refreshes
+analytics after device registration and keeps it independent of inventory
+filters.
+
+For the Hands-on 7 demonstration, run these commands from the project root:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\demo_alerts.py seed
+.\.venv\Scripts\python.exe scripts\demo_alerts.py seed
+```
+
+The script uses SQLite's backup API before writing, prints the backup path,
+and inserts three marked alerts for existing devices. Repeating the seed
+inserts zero alerts. Backups and a manifest of the exact demo rows are stored
+in the git-ignored `.netpulse-demo` directory; retain the manifest to enable
+cleanup. To remove only those rows, after another automatic backup:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\demo_alerts.py cleanup
+```
+
+Cleanup refuses to proceed if the manifest no longer matches the database. Do
+not delete the manifest while demo alerts are present.
 
 ## Request IDs and Logs
 
