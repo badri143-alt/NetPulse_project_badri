@@ -1,0 +1,214 @@
+================================================================================
+                      TERMINAL COMMANDS - LOGIN & DASHBOARDS
+================================================================================
+
+GOAL: Test Login Screen, Admin Dashboard, and Viewer Dashboard via Terminal
+
+================================================================================
+                         TERMINAL 1: START BACKEND
+================================================================================
+
+cd "C:\Users\bsuraset\OneDrive - Cisco\Desktop\capstone_project\NetPulse_project_badri"
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn app.main:app --reload --port 8000
+
+KEEP THIS RUNNING!
+Expected: "INFO:     Uvicorn running on http://127.0.0.1:8000"
+
+================================================================================
+                       TERMINAL 2: CREATE DEMO ACCOUNTS
+================================================================================
+
+cd "C:\Users\bsuraset\OneDrive - Cisco\Desktop\capstone_project\NetPulse_project_badri"
+.\.venv\Scripts\Activate.ps1
+python scripts/create_demo_accounts.py
+
+Expected output:
+✅ Admin account created: admin_user / admin@netpulse.local
+✅ Viewer account created: viewer_user / viewer@netpulse.local
+
+================================================================================
+                         TERMINAL 3: RUN AUTH TESTS
+================================================================================
+
+STEP 1: LOGIN AS ADMIN
+-------------------------------------------------------
+
+curl -X POST http://127.0.0.1:8000/auth/login `
+  -H "Content-Type: application/json" `
+  -d '{"username":"admin_user","password":"AdminPassword123!"}'
+
+SAVE THE access_token FROM RESPONSE!
+
+Expected: 200 OK + {"access_token": "eyJhbGc...", "user": {"role": "admin"}}
+
+
+STEP 2: SAVE ADMIN TOKEN
+-------------------------------------------------------
+
+$adminToken = "PASTE_YOUR_TOKEN_HERE"
+
+
+STEP 3: ADMIN - GET ALL DEVICES (READ - ALLOWED)
+-------------------------------------------------------
+
+curl -X GET http://127.0.0.1:8000/devices `
+  -H "Authorization: Bearer $adminToken"
+
+Expected: 200 OK + list of devices
+✅ ADMIN DASHBOARD WORKING: Can read devices
+
+
+STEP 4: ADMIN - CREATE NEW DEVICE (WRITE - ALLOWED)
+-------------------------------------------------------
+
+curl -X POST http://127.0.0.1:8000/devices `
+  -H "Authorization: Bearer $adminToken" `
+  -H "Content-Type: application/json" `
+  -d '{"name":"AdminTestRouter","device_type":"router","ip_address":"192.168.100.1"}'
+
+Expected: 201 Created + new device object
+✅ ADMIN DASHBOARD WORKING: Can create devices
+
+
+STEP 5: LOGIN AS VIEWER
+-------------------------------------------------------
+
+curl -X POST http://127.0.0.1:8000/auth/login `
+  -H "Content-Type: application/json" `
+  -d '{"username":"viewer_user","password":"ViewerPassword123!"}'
+
+SAVE THE access_token FROM RESPONSE!
+
+Expected: 200 OK + {"access_token": "eyJhbGc...", "user": {"role": "viewer"}}
+
+
+STEP 6: SAVE VIEWER TOKEN
+-------------------------------------------------------
+
+$viewerToken = "PASTE_YOUR_TOKEN_HERE"
+
+
+STEP 7: VIEWER - GET ALL DEVICES (READ - ALLOWED)
+-------------------------------------------------------
+
+curl -X GET http://127.0.0.1:8000/devices `
+  -H "Authorization: Bearer $viewerToken"
+
+Expected: 200 OK + list of devices
+✅ VIEWER DASHBOARD WORKING: Can read devices (Read-Only)
+
+
+STEP 8: VIEWER - TRY TO CREATE DEVICE (WRITE - DENIED)
+-------------------------------------------------------
+
+curl -X POST http://127.0.0.1:8000/devices `
+  -H "Authorization: Bearer $viewerToken" `
+  -H "Content-Type: application/json" `
+  -d '{"name":"ViewerTestRouter","device_type":"router","ip_address":"192.168.200.1"}'
+
+Expected: 403 Forbidden + {"detail": "Not enough permissions"}
+✅ VIEWER DASHBOARD WORKING: Cannot create (Read-Only enforced)
+
+
+STEP 9: VERIFY BOTH CAN READ ANALYTICS
+-------------------------------------------------------
+
+Admin:
+curl -X GET http://127.0.0.1:8000/analytics/devices `
+  -H "Authorization: Bearer $adminToken"
+
+Viewer:
+curl -X GET http://127.0.0.1:8000/analytics/devices `
+  -H "Authorization: Bearer $viewerToken"
+
+Expected: 200 OK + analytics data (same for both roles)
+
+================================================================================
+                            SUCCESS CHECKLIST
+================================================================================
+
+LOGIN SCREEN (Authentication)
+  ✅ Admin can login with correct password
+  ✅ Viewer can login with correct password  
+  ✅ Both receive JWT tokens
+  ✅ Invalid password returns 401
+
+ADMIN DASHBOARD (Full Access)
+  ✅ Can GET devices (Read)
+  ✅ Can POST new device (Create)
+  ✅ Can PATCH device status (Update)
+  ✅ Can GET analytics
+
+VIEWER DASHBOARD (Read-Only)
+  ✅ Can GET devices (Read)
+  ✅ Can GET analytics (Read)
+  ✅ Cannot POST device (403 Forbidden)
+  ✅ Cannot PATCH status (403 Forbidden)
+
+================================================================================
+                        BROWSER TESTING (BONUS)
+================================================================================
+
+API Documentation:
+  http://127.0.0.1:8000/docs
+  
+  Click "Authorize" button
+  Enter: Bearer <YOUR_TOKEN>
+  Try any endpoint
+
+================================================================================
+                         DEMO ACCOUNT CREDENTIALS
+================================================================================
+
+ADMIN:
+  Username: admin_user
+  Email: admin@netpulse.local
+  Password: AdminPassword123!
+  Role: admin
+  Permissions: Read + Write
+
+VIEWER:
+  Username: viewer_user
+  Email: viewer@netpulse.local
+  Password: ViewerPassword123!
+  Role: viewer
+  Permissions: Read-only
+
+================================================================================
+                         RUN AUTOMATED TESTS
+================================================================================
+
+In terminal with venv activated:
+
+python -m pytest -v
+
+Expected: 30 tests passing
+  - 19 unit tests (password hashing, JWT, auth service)
+  - 11 integration tests (registration, login, RBAC)
+
+================================================================================
+                            WHAT YOU'LL SEE
+================================================================================
+
+LOGIN SCREEN:
+  Request: curl POST /auth/login with username & password
+  Response: 200 OK + JWT token + user details
+
+ADMIN DASHBOARD:
+  Request: curl GET /devices with Bearer token
+  Response: 200 OK + list of all devices
+  
+  Request: curl POST /devices with Bearer token + device data
+  Response: 201 Created + new device
+
+VIEWER DASHBOARD:
+  Request: curl GET /devices with Bearer token
+  Response: 200 OK + list of all devices
+  
+  Request: curl POST /devices with Bearer token + device data
+  Response: 403 Forbidden + "Not enough permissions"
+
+================================================================================
+
+Ready? Start with Terminal 1!

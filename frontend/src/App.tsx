@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import './App.css'
+import { LoginPage } from './LoginPage'
 
 type DeviceStatus = 'online' | 'offline'
 type DeviceType = 'router' | 'switch' | 'server'
@@ -60,8 +61,16 @@ function isDevice(value: unknown): value is Device {
   )
 }
 
-async function apiRequest(path: string, options?: RequestInit): Promise<unknown> {
-  const response = await fetch(path, options)
+async function apiRequest(path: string, token: string | null, options?: RequestInit): Promise<unknown> {
+  const headers = {
+    ...options?.headers,
+  } as Record<string, string>
+  
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`
+  }
+
+  const response = await fetch(path, { ...options, headers })
   if (!response.headers.get('content-type')?.includes('application/json')) {
     throw new Error(
       response.ok
@@ -94,6 +103,38 @@ function isValidIPv4(value: string): boolean {
 }
 
 function App() {
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [userRole, setUserRole] = useState<string | null>(null)
+  const [token, setToken] = useState<string | null>(null)
+
+  useEffect(() => {
+    const storedToken = localStorage.getItem('token')
+    const storedRole = localStorage.getItem('role')
+    if (storedToken && storedRole) {
+      setToken(storedToken)
+      setUserRole(storedRole)
+      setIsAuthenticated(true)
+    }
+  }, [])
+
+  if (!isAuthenticated) {
+    return <LoginPage onLoginSuccess={(newToken, role) => {
+      setToken(newToken)
+      setUserRole(role)
+      setIsAuthenticated(true)
+    }} />
+  }
+
+  return <Dashboard token={token} userRole={userRole} onLogout={() => {
+    localStorage.removeItem('token')
+    localStorage.removeItem('role')
+    setIsAuthenticated(false)
+    setToken(null)
+    setUserRole(null)
+  }} />
+}
+
+function Dashboard({ token, userRole, onLogout }: { token: string | null; userRole: string | null; onLogout: () => void }) {
   const [devices, setDevices] = useState<Device[]>([])
   const [summary, setSummary] = useState<DeviceSummary | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -120,7 +161,7 @@ function App() {
       setAnalyticsLoading(true)
       setAnalyticsError(null)
       try {
-        const payload = await apiRequest('/analytics/devices', { signal: controller.signal })
+        const payload = await apiRequest('/analytics/devices', token, { signal: controller.signal })
         if (!isAnalytics(payload)) throw new Error('The analytics API returned an invalid response.')
         if (!controller.signal.aborted) setAnalytics(payload)
       } catch (loadError) {
@@ -133,7 +174,7 @@ function App() {
     }
     void loadAnalytics()
     return () => controller.abort()
-  }, [refresh])
+  }, [refresh, token])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -147,7 +188,7 @@ function App() {
         if (status) params.set('status', status)
         if (deviceType) params.set('device_type', deviceType)
         const query = params.toString()
-        const payload = await apiRequest(`/devices${query ? `?${query}` : ''}`, {
+        const payload = await apiRequest(`/devices${query ? `?${query}` : ''}`, token, {
           signal: controller.signal,
         })
         if (!Array.isArray(payload)) {
@@ -177,7 +218,7 @@ function App() {
 
     void loadDevices()
     return () => controller.abort()
-  }, [search, status, deviceType, refresh])
+  }, [search, status, deviceType, refresh, token])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -185,7 +226,7 @@ function App() {
     async function loadSummary() {
       setSummaryError(null)
       try {
-        const payload = await apiRequest('/devices/summary', { signal: controller.signal })
+        const payload = await apiRequest('/devices/summary', token, { signal: controller.signal })
         if (
           !isRecord(payload) ||
           typeof payload.total_devices !== 'number' ||
@@ -210,7 +251,7 @@ function App() {
 
     void loadSummary()
     return () => controller.abort()
-  }, [refresh])
+  }, [refresh, token])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -232,7 +273,7 @@ function App() {
     }
     setSubmitting(true)
     try {
-      const payload = await apiRequest('/devices', {
+      const payload = await apiRequest('/devices', token, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
@@ -251,6 +292,8 @@ function App() {
     }
   }
 
+  const isAdmin = userRole === 'admin'
+
   return (
     <main className="dashboard">
       <header className="dashboard-header">
@@ -261,19 +304,25 @@ function App() {
           <h1>NetPulse</h1>
           <p>Network Monitoring Dashboard</p>
         </div>
-        <button className="primary-button add-button" type="button" onClick={() => {
-          setName('')
-          setFormType('router')
-          setIpAddress('')
-          setFormError(null)
-          setSuccess(null)
-          setShowForm(true)
-        }} disabled={showForm}>
-          + Add Device
-        </button>
+        <div className="header-right">
+          <span className="user-role">{userRole?.charAt(0).toUpperCase()}{userRole?.slice(1)}</span>
+          {isAdmin && (
+            <button className="primary-button add-button" type="button" onClick={() => {
+              setName('')
+              setFormType('router')
+              setIpAddress('')
+              setFormError(null)
+              setSuccess(null)
+              setShowForm(true)
+            }} disabled={showForm}>
+              + Add Device
+            </button>
+          )}
+          <button className="secondary-button" type="button" onClick={onLogout}>Logout</button>
+        </div>
       </header>
 
-      {showForm && (
+      {showForm && isAdmin && (
         <section className="registration-panel" aria-labelledby="registration-title">
           <h2 id="registration-title">Add Device</h2>
           <form onSubmit={handleSubmit}>

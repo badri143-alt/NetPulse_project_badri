@@ -5,6 +5,7 @@ import time
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 import structlog
 
@@ -15,6 +16,7 @@ from app.routes.alerts import router as alerts_router
 from app.routes.analytics import router as analytics_router
 from app.routes.devices import router as devices_router
 from app.routes.health import router as health_router
+from app.routes.auth import router as auth_router
 from app.services.device_service import DeviceAlreadyExistsError, DeviceNotFoundError
 
 logger = structlog.get_logger(__name__)
@@ -41,6 +43,25 @@ def create_app(database_engine: Engine = engine) -> FastAPI:
         yield
 
     app = FastAPI(title="Device API", version="1.0.0", lifespan=app_lifespan)
+
+    # Add CORS middleware for React frontend
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.middleware("http")
+    async def security_headers_middleware(request: Request, call_next):
+        """Add security headers to all responses."""
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        return response
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
@@ -119,6 +140,8 @@ def create_app(database_engine: Engine = engine) -> FastAPI:
             headers={"X-Request-ID": request.state.request_id},
         )
 
+    # Register routers
+    app.include_router(auth_router)
     app.include_router(devices_router)
     app.include_router(analytics_router)
     app.include_router(alerts_router)
